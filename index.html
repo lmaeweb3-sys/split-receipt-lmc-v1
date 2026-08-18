@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Split Receipt</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Special+Elite&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  :root{
+    --paper: #F6F1E4;
+    --paper-dark: #ECE3CD;
+    --ink: #2A241C;
+    --ink-light: #8A806E;
+    --rule: #CBBF9F;
+    --stamp-red: #A63D31;
+    --stamp-green: #3F7255;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin:0;
+    background: var(--paper-dark);
+    color: var(--ink);
+    font-family: 'JetBrains Mono', monospace;
+    padding: 32px 16px;
+    min-height: 100vh;
+  }
+
+  .app{ max-width: 960px; margin: 0 auto; }
+
+  header{ text-align:center; margin-bottom: 28px; }
+  header .eyebrow{
+    font-size: 11px; letter-spacing: 3px; color: var(--ink-light); text-transform: uppercase;
+  }
+  header h1{
+    font-family: 'Special Elite', monospace; font-size: 32px; margin: 6px 0 0; letter-spacing: 1px;
+  }
+
+  .grid{
+    display:grid; grid-template-columns: 1.2fr 0.8fr; gap: 24px; align-items:start;
+  }
+  @media (max-width: 760px){ .grid{ grid-template-columns: 1fr; } }
+
+  .panel{ background: var(--paper); border: 1px solid var(--rule); padding: 20px; margin-bottom: 20px; }
+
+  .section-label{
+    font-family: 'Special Elite', monospace; font-size: 12px; color: var(--ink-light);
+    letter-spacing: 2px; text-transform: uppercase; margin-bottom: 10px;
+  }
+
+  input, select{
+    font-family: 'JetBrains Mono', monospace; font-size: 14px; background: #fff;
+    border: 1px solid var(--rule); color: var(--ink); padding: 8px 10px;
+  }
+  input:focus, select:focus{ outline: 2px solid var(--ink); outline-offset: 1px; }
+
+  /* people panel */
+  .people-form{ display:flex; gap: 8px; margin-bottom: 14px; }
+  .people-form input{ flex:1; }
+  .chip-row{ display:flex; flex-wrap:wrap; gap: 8px; }
+  .person-chip{
+    display:flex; align-items:center; gap: 6px;
+    background: var(--paper-dark); border: 1px solid var(--rule);
+    padding: 5px 6px 5px 12px; font-size: 13px;
+  }
+  .person-chip button{
+    background:none; border:none; color: var(--stamp-red); cursor:pointer;
+    font-size: 14px; font-family: inherit; line-height:1; padding: 0 2px;
+  }
+  .empty-note{ color: var(--ink-light); font-size: 13px; font-style: italic; }
+
+  /* add expense form */
+  .expense-form-grid{
+    display:grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; margin-bottom: 12px;
+  }
+  @media (max-width: 560px){ .expense-form-grid{ grid-template-columns: 1fr 1fr; } }
+  .expense-form-grid input, .expense-form-grid select{ width: 100%; }
+
+  .split-among-box{
+    border: 1px dashed var(--rule); padding: 10px 12px; margin-bottom: 12px;
+  }
+  .split-among-box .split-label{
+    font-size: 12px; color: var(--ink-light); margin-bottom: 8px;
+    display:flex; justify-content: space-between; align-items:center;
+  }
+  .split-among-box .toggle-all{
+    background:none; border: none; color: var(--ink); text-decoration: underline;
+    cursor:pointer; font-family: inherit; font-size: 11px; letter-spacing: .5px;
+  }
+  .participant-toggles{ display:flex; flex-wrap:wrap; gap: 8px; }
+  .participant-toggle{
+    cursor:pointer; padding: 5px 11px; border: 1px solid var(--rule);
+    font-size: 13px; background: #fff; user-select:none;
+  }
+  .participant-toggle.on{
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+  }
+
+  #add-btn{
+    background: var(--ink); color: var(--paper); border: none; cursor: pointer;
+    padding: 9px 16px; font-family: 'Special Elite', monospace; letter-spacing: 1px;
+    transition: opacity .15s;
+  }
+  #add-btn:hover{ opacity: .8; }
+
+  .warning{ font-size: 12.5px; color: var(--stamp-red); margin-top: 8px; display:none; }
+  .warning.show{ display:block; }
+
+  .expense-list{ list-style:none; margin: 16px 0 0; padding:0; }
+  .expense-list li{
+    padding: 10px 0; border-bottom: 1px dotted var(--rule); font-size: 13.5px;
+  }
+  .expense-list .row1{
+    display:flex; justify-content: space-between; align-items:baseline; gap: 10px;
+  }
+  .expense-list .desc{ font-weight: 600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .expense-list .amt{ text-align:right; white-space:nowrap; }
+  .expense-list .row2{
+    display:flex; justify-content: space-between; align-items:center; margin-top: 4px;
+    color: var(--ink-light); font-size: 12px;
+  }
+  .expense-list .del{
+    cursor:pointer; color: var(--stamp-red); background:none; border:none;
+    font-size: 14px; font-family: inherit;
+  }
+
+  /* receipt */
+  .receipt{
+    background: var(--paper); border: 1px solid var(--rule); border-bottom: none;
+    padding: 22px 22px 0; position: sticky; top: 24px;
+  }
+  .receipt-title{
+    font-family: 'Special Elite', monospace; text-align:center; letter-spacing: 3px;
+    font-size: 13px; color: var(--ink-light); margin-bottom: 16px;
+  }
+  .receipt-row{ display:flex; justify-content: space-between; font-size: 14px; padding: 5px 0; }
+  .receipt-row.total{
+    font-weight: 700; font-size: 16px; padding-top: 10px;
+    border-top: 1px dashed var(--rule); margin-top: 6px;
+  }
+  .receipt-hr{ border: none; border-top: 1px dashed var(--rule); margin: 14px 0; }
+
+  .payer-block{ padding: 10px 0; border-bottom: 1px dotted var(--rule); }
+  .payer-block:last-child{ border-bottom:none; }
+  .payer-name{ font-size: 13.5px; font-weight: 600; margin-bottom: 3px; }
+  .payer-detail{ font-size: 11.5px; color: var(--ink-light); margin-bottom: 4px; }
+  .payer-line{ display:flex; justify-content: space-between; font-size: 13.5px; align-items:baseline; }
+
+  .stamp{
+    font-family: 'Special Elite', monospace; font-size: 11px; letter-spacing: 1px;
+    padding: 2px 6px; border: 1.5px solid; border-radius: 3px; transform: rotate(-2deg); display:inline-block;
+  }
+  .stamp.owes{ color: var(--stamp-red); border-color: var(--stamp-red); }
+  .stamp.gets{ color: var(--stamp-green); border-color: var(--stamp-green); }
+  .stamp.even{ color: var(--ink-light); border-color: var(--ink-light); }
+
+  .settle-title{
+    font-family: 'Special Elite', monospace; font-size: 12px; color: var(--ink-light);
+    letter-spacing: 2px; text-transform: uppercase; margin: 4px 0 10px;
+    display:flex; justify-content: space-between; align-items:center;
+  }
+  .settle-mode-toggle{
+    display:flex; gap: 4px;
+  }
+  .settle-mode-btn{
+    cursor:pointer; padding: 3px 9px; border: 1px solid var(--rule);
+    font-size: 10px; letter-spacing: .5px; background: #fff; color: var(--ink-light);
+    font-family: 'JetBrains Mono', monospace; text-transform: uppercase;
+  }
+  .settle-mode-btn.on{ background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .settle-note{
+    font-size: 11px; color: var(--ink-light); font-style: italic; margin-bottom: 10px;
+  }
+  .settle-row{
+    display:flex; align-items:center; gap: 8px; font-size: 13.5px; padding: 8px 0;
+    border-bottom: 1px dotted var(--rule);
+  }
+  .settle-row:last-child{ border-bottom:none; }
+  .settle-from{ font-weight:600; }
+  .settle-to{ font-weight:600; }
+  .settle-arrow{ color: var(--ink-light); font-size: 12px; white-space:nowrap; }
+  .settle-amt{
+    margin-left:auto; font-weight:700; color: var(--stamp-red);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .receipt-tear{
+    height: 10px;
+    background:
+      linear-gradient(-45deg, var(--paper-dark) 8px, transparent 0) 0 0,
+      linear-gradient(45deg, var(--paper-dark) 8px, transparent 0) 0 0;
+    background-size: 14px 14px; background-repeat: repeat-x; background-position: bottom left;
+  }
+
+  footer{ text-align:center; color: var(--ink-light); font-size: 11px; margin-top: 28px; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">shared expense tally</div>
+    <h1>SPLIT RECEIPT</h1>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <div class="section-label">Who's splitting expenses</div>
+        <div class="people-form">
+          <input type="text" id="person-input" placeholder="Add a name (e.g. Alice)">
+          <button id="add-person-btn" style="background:var(--ink);color:var(--paper);border:none;cursor:pointer;padding:8px 14px;font-family:'Special Elite',monospace;">ADD</button>
+        </div>
+        <div class="chip-row" id="people-chips"></div>
+        <div class="empty-note" id="people-empty">No one added yet — add names above first.</div>
+      </div>
+
+      <div class="panel">
+        <div class="section-label">Add an expense</div>
+        <div class="expense-form-grid">
+          <input type="text" id="desc-input" placeholder="Item (e.g. Dinner)">
+          <input type="number" id="amt-input" placeholder="Amount" min="0" step="0.01">
+          <select id="payer-input"><option value="">Paid by...</option></select>
+        </div>
+
+        <div class="split-among-box">
+          <div class="split-label">
+            <span>Split among</span>
+            <button class="toggle-all" id="toggle-all-btn">select / clear all</button>
+          </div>
+          <div class="participant-toggles" id="participant-toggles"></div>
+        </div>
+
+        <button id="add-btn">ADD EXPENSE</button>
+        <div class="warning" id="input-warning"></div>
+
+        <ul class="expense-list" id="expense-list"></ul>
+        <div class="empty-note" id="expense-empty">No expenses yet.</div>
+      </div>
+    </div>
+
+    <aside class="receipt">
+      <div class="receipt-title">— TALLY —</div>
+      <div class="receipt-row total"><span>TOTAL</span><span id="r-total">₱0.00</span></div>
+      <hr class="receipt-hr">
+      <div id="payer-breakdown"></div>
+
+      <hr class="receipt-hr" id="settle-hr" style="display:none;">
+      <div class="settle-title" id="settle-title" style="display:none;">
+        <span>Who pays whom</span>
+        <div class="settle-mode-toggle">
+          <div class="settle-mode-btn on" data-mode="simplified" id="mode-simplified">Simplified</div>
+          <div class="settle-mode-btn" data-mode="itemized" id="mode-itemized">Itemized</div>
+        </div>
+      </div>
+      <div class="settle-note" id="settle-note" style="display:none;"></div>
+      <div id="settle-breakdown"></div>
+
+      <div class="receipt-tear"></div>
+    </aside>
+  </div>
+
+  <footer>NET = AMOUNT PAID − SHARE OF EXPENSES THEY'RE PART OF</footer>
+</div>
+
+<script>
+  let people = [];      // array of names
+  let expenses = [];    // {id, desc, amount, payer, participants:[names]}
+  let nextId = 1;
+  let currentParticipants = new Set(); // for the add-expense form in progress
+
+  const personInput = document.getElementById('person-input');
+  const addPersonBtn = document.getElementById('add-person-btn');
+  const peopleChips = document.getElementById('people-chips');
+  const peopleEmpty = document.getElementById('people-empty');
+
+  const descInput = document.getElementById('desc-input');
+  const amtInput = document.getElementById('amt-input');
+  const payerInput = document.getElementById('payer-input');
+  const participantToggles = document.getElementById('participant-toggles');
+  const toggleAllBtn = document.getElementById('toggle-all-btn');
+  const addBtn = document.getElementById('add-btn');
+  const warningEl = document.getElementById('input-warning');
+
+  const expenseList = document.getElementById('expense-list');
+  const expenseEmpty = document.getElementById('expense-empty');
+
+  function fmt(n){
+    const sign = n < 0 ? '-' : '';
+    return sign + '₱' + Math.abs(n).toFixed(2);
+  }
+  function showWarning(msg){ warningEl.textContent = msg; warningEl.classList.add('show'); }
+  function clearWarning(){ warningEl.classList.remove('show'); warningEl.textContent = ''; }
+
+  // ---------- people ----------
+  function addPerson(){
+    const name = personInput.value.trim();
+    if(!name) return;
+    if(people.includes(name)){ personInput.value=''; return; }
+    people.push(name);
+    currentParticipants.add(name); // new people default to "in" for the next expense
+    personInput.value = '';
+    personInput.focus();
+    renderPeople();
+    renderPayerOptions();
+    renderParticipantToggles();
+  }
+
+  function removePerson(name){
+    people = people.filter(p => p !== name);
+    currentParticipants.delete(name);
+    // also strip them out of any already-logged expenses' participants,
+    // and clear payer if it was them
+    expenses.forEach(e => {
+      e.participants = e.participants.filter(p => p !== name);
+      if(e.payer === name) e.payer = '(removed)';
+    });
+    renderPeople();
+    renderPayerOptions();
+    renderParticipantToggles();
+    renderExpenses();
+    renderReceipt();
+  }
+
+  function renderPeople(){
+    peopleChips.innerHTML = '';
+    peopleEmpty.style.display = people.length ? 'none' : 'block';
+    people.forEach(name => {
+      const chip = document.createElement('div');
+      chip.className = 'person-chip';
+      chip.innerHTML = `${name} <button data-name="${name}" title="Remove">×</button>`;
+      peopleChips.appendChild(chip);
+    });
+    peopleChips.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => removePerson(btn.dataset.name));
+    });
+  }
+
+  function renderPayerOptions(){
+    const current = payerInput.value;
+    payerInput.innerHTML = '<option value="">Paid by...</option>' +
+      people.map(p => `<option value="${p}">${p}</option>`).join('');
+    if(people.includes(current)) payerInput.value = current;
+  }
+
+  function renderParticipantToggles(){
+    participantToggles.innerHTML = '';
+    people.forEach(name => {
+      const btn = document.createElement('div');
+      btn.className = 'participant-toggle' + (currentParticipants.has(name) ? ' on' : '');
+      btn.textContent = name;
+      btn.dataset.name = name;
+      btn.addEventListener('click', () => {
+        if(currentParticipants.has(name)) currentParticipants.delete(name);
+        else currentParticipants.add(name);
+        renderParticipantToggles();
+      });
+      participantToggles.appendChild(btn);
+    });
+  }
+
+  toggleAllBtn.addEventListener('click', () => {
+    if(currentParticipants.size === people.length){
+      currentParticipants.clear();
+    } else {
+      currentParticipants = new Set(people);
+    }
+    renderParticipantToggles();
+  });
+
+  // ---------- expenses ----------
+  function addExpense(){
+    if(people.length === 0){
+      showWarning('Add at least one person before logging an expense.');
+      return;
+    }
+    const desc = descInput.value.trim() || 'Untitled item';
+    const amount = parseFloat(amtInput.value);
+    const payer = payerInput.value;
+    const participants = [...currentParticipants];
+
+    if(isNaN(amount) || amount <= 0){
+      showWarning('Enter a valid amount greater than 0.');
+      amtInput.focus();
+      return;
+    }
+    if(!payer){
+      showWarning('Choose who paid for this item.');
+      return;
+    }
+    if(participants.length === 0){
+      showWarning('Select at least one person to split this expense among.');
+      return;
+    }
+    clearWarning();
+
+    expenses.push({ id: nextId++, desc, amount, payer, participants });
+    descInput.value = '';
+    amtInput.value = '';
+    descInput.focus();
+    renderExpenses();
+    renderReceipt();
+  }
+
+  function removeExpense(id){
+    expenses = expenses.filter(e => e.id !== id);
+    renderExpenses();
+    renderReceipt();
+  }
+
+  function renderExpenses(){
+    expenseList.innerHTML = '';
+    expenseEmpty.style.display = expenses.length ? 'none' : 'block';
+    expenses.forEach(e => {
+      const li = document.createElement('li');
+      const perHead = e.participants.length ? (e.amount / e.participants.length) : 0;
+      li.innerHTML = `
+        <div class="row1">
+          <span class="desc" title="${e.desc}">${e.desc}</span>
+          <span class="amt">${fmt(e.amount)}</span>
+        </div>
+        <div class="row2">
+          <span>paid by ${e.payer} · split ${e.participants.length ? e.participants.length + ' ways (' + e.participants.join(', ') + ')' : 'nobody'} · ${fmt(perHead)}/person</span>
+          <button class="del" data-id="${e.id}">remove</button>
+        </div>
+      `;
+      expenseList.appendChild(li);
+    });
+    expenseList.querySelectorAll('.del').forEach(btn => {
+      btn.addEventListener('click', () => removeExpense(parseInt(btn.dataset.id)));
+    });
+  }
+
+  // ---------- receipt ----------
+  function renderReceipt(){
+    const total = expenses.reduce((s,e) => s + e.amount, 0);
+    document.getElementById('r-total').textContent = fmt(total);
+
+    const breakdownEl = document.getElementById('payer-breakdown');
+    breakdownEl.innerHTML = '';
+
+    if(people.length === 0){
+      breakdownEl.innerHTML = '<div class="empty-note">Add people to see the breakdown.</div>';
+      return;
+    }
+    if(expenses.length === 0){
+      breakdownEl.innerHTML = '<div class="empty-note">Add expenses to see who owes what.</div>';
+      return;
+    }
+
+    people.forEach(name => {
+      const paid = expenses.filter(e => e.payer === name).reduce((s,e) => s + e.amount, 0);
+      const owed = expenses
+        .filter(e => e.participants.includes(name))
+        .reduce((s,e) => s + (e.amount / e.participants.length), 0);
+      const net = paid - owed;
+
+      let stampClass = 'even', stampText = 'SETTLED';
+      if(net > 0.005){ stampClass = 'gets'; stampText = 'GETS BACK ' + fmt(net); }
+      else if(net < -0.005){ stampClass = 'owes'; stampText = 'OWES ' + fmt(Math.abs(net)); }
+
+      const block = document.createElement('div');
+      block.className = 'payer-block';
+      block.innerHTML = `
+        <div class="payer-name">${name}</div>
+        <div class="payer-detail">paid ${fmt(paid)} · owes share of ${fmt(owed)}</div>
+        <div class="payer-line">
+          <span></span>
+          <span class="stamp ${stampClass}">${stampText}</span>
+        </div>
+      `;
+      breakdownEl.appendChild(block);
+    });
+
+    renderSettlements();
+  }
+
+  // Greedy debt simplification: match the biggest debtor with the biggest
+  // creditor repeatedly until everyone nets to zero. Produces the smallest
+  // set of "X pays Y" transactions that settles the group.
+  function computeSettlements(){
+    const net = {};
+    people.forEach(name => {
+      const paid = expenses.filter(e => e.payer === name).reduce((s,e) => s + e.amount, 0);
+      const owed = expenses
+        .filter(e => e.participants.includes(name))
+        .reduce((s,e) => s + (e.amount / e.participants.length), 0);
+      net[name] = paid - owed;
+    });
+
+    const creditors = people
+      .filter(n => net[n] > 0.005)
+      .map(n => ({ name: n, amt: net[n] }))
+      .sort((a,b) => b.amt - a.amt);
+    const debtors = people
+      .filter(n => net[n] < -0.005)
+      .map(n => ({ name: n, amt: -net[n] }))
+      .sort((a,b) => b.amt - a.amt);
+
+    const transactions = [];
+    let i = 0, j = 0;
+    while(i < debtors.length && j < creditors.length){
+      const d = debtors[i], c = creditors[j];
+      const amt = Math.min(d.amt, c.amt);
+      if(amt > 0.005){
+        transactions.push({ from: d.name, to: c.name, amount: amt });
+      }
+      d.amt -= amt;
+      c.amt -= amt;
+      if(d.amt <= 0.005) i++;
+      if(c.amt <= 0.005) j++;
+    }
+    return transactions;
+  }
+
+  // Alternative view: track debts expense-by-expense (each participant owes
+  // that specific expense's payer their per-head share), then net out any
+  // back-and-forth between the same two people. More transactions than the
+  // simplified view, but each one traces back to real items.
+  function computeItemizedSettlements(){
+    const owesMap = {}; // key `${debtor}->${creditor}` = amount
+
+    expenses.forEach(e => {
+      const perHead = e.participants.length ? e.amount / e.participants.length : 0;
+      e.participants.forEach(p => {
+        if(p === e.payer) return;
+        const key = p + '->' + e.payer;
+        owesMap[key] = (owesMap[key] || 0) + perHead;
+      });
+    });
+
+    const transactions = [];
+    for(let i = 0; i < people.length; i++){
+      for(let j = i + 1; j < people.length; j++){
+        const a = people[i], b = people[j];
+        const aOwesB = owesMap[a + '->' + b] || 0;
+        const bOwesA = owesMap[b + '->' + a] || 0;
+        const diff = aOwesB - bOwesA;
+        if(diff > 0.005) transactions.push({ from: a, to: b, amount: diff });
+        else if(diff < -0.005) transactions.push({ from: b, to: a, amount: -diff });
+      }
+    }
+    // largest first, easier to scan
+    transactions.sort((x,y) => y.amount - x.amount);
+    return transactions;
+  }
+
+  let settleMode = 'simplified';
+
+  function renderSettlements(){
+    const settleHr = document.getElementById('settle-hr');
+    const settleTitle = document.getElementById('settle-title');
+    const settleNote = document.getElementById('settle-note');
+    const settleEl = document.getElementById('settle-breakdown');
+    const transactions = settleMode === 'simplified' ? computeSettlements() : computeItemizedSettlements();
+
+    if(computeSettlements().length === 0){
+      settleHr.style.display = 'none';
+      settleTitle.style.display = 'none';
+      settleNote.style.display = 'none';
+      settleEl.innerHTML = '';
+      return;
+    }
+
+    settleHr.style.display = 'block';
+    settleTitle.style.display = 'flex';
+    settleNote.style.display = 'block';
+    settleNote.textContent = settleMode === 'simplified'
+      ? 'Fewest possible payments to zero everyone out.'
+      : 'Debts traced back to who paid for what, netted between each pair.';
+
+    settleEl.innerHTML = '';
+    if(transactions.length === 0){
+      settleEl.innerHTML = '<div class="empty-note">Everyone is settled.</div>';
+      return;
+    }
+    transactions.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'settle-row';
+      row.innerHTML = `
+        <span class="settle-from">${t.from}</span>
+        <span class="settle-arrow">pays →</span>
+        <span class="settle-to">${t.to}</span>
+        <span class="settle-amt">${fmt(t.amount)}</span>
+      `;
+      settleEl.appendChild(row);
+    });
+  }
+
+  document.getElementById('mode-simplified').addEventListener('click', () => {
+    settleMode = 'simplified';
+    document.getElementById('mode-simplified').classList.add('on');
+    document.getElementById('mode-itemized').classList.remove('on');
+    renderSettlements();
+  });
+  document.getElementById('mode-itemized').addEventListener('click', () => {
+    settleMode = 'itemized';
+    document.getElementById('mode-itemized').classList.add('on');
+    document.getElementById('mode-simplified').classList.remove('on');
+    renderSettlements();
+  });
+
+  addPersonBtn.addEventListener('click', addPerson);
+  personInput.addEventListener('keydown', ev => { if(ev.key === 'Enter') addPerson(); });
+
+  addBtn.addEventListener('click', addExpense);
+  [descInput, amtInput].forEach(el => {
+    el.addEventListener('keydown', ev => { if(ev.key === 'Enter') addExpense(); });
+  });
+
+  renderPeople();
+  renderPayerOptions();
+  renderParticipantToggles();
+  renderExpenses();
+  renderReceipt();
+</script>
+</body>
+</html>
