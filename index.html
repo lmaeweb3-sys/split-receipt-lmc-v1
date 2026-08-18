@@ -30,6 +30,30 @@
 
   .app{ max-width: 960px; margin: 0 auto; }
 
+  .info-panel{
+    background: var(--paper); border: 1px solid var(--rule); padding: 16px 20px;
+    margin-bottom: 20px;
+  }
+  .info-toggle{
+    display:flex; justify-content: space-between; align-items:center;
+    cursor:pointer; user-select:none;
+  }
+  .info-toggle h2{
+    font-family: 'Special Elite', monospace; font-size: 14px; margin:0;
+    letter-spacing: 1px;
+  }
+  .info-toggle .chevron{ color: var(--ink-light); font-size: 12px; transition: transform .15s; }
+  .info-toggle.open .chevron{ transform: rotate(180deg); }
+  .info-body{ display:none; margin-top: 14px; font-size: 13px; line-height: 1.6; }
+  .info-body.open{ display:block; }
+  .info-body ol{ margin: 8px 0; padding-left: 20px; }
+  .info-body li{ margin-bottom: 4px; }
+  .warning-callout{
+    background: #F3E4DF; border: 1px solid var(--stamp-red); color: var(--stamp-red);
+    padding: 10px 12px; margin-top: 12px; font-size: 12.5px; line-height: 1.5;
+  }
+  .warning-callout strong{ font-family: 'Special Elite', monospace; }
+
   header{ text-align:center; margin-bottom: 28px; }
   header .eyebrow{
     font-size: 11px; letter-spacing: 3px; color: var(--ink-light); text-transform: uppercase;
@@ -161,15 +185,6 @@
     letter-spacing: 2px; text-transform: uppercase; margin: 4px 0 10px;
     display:flex; justify-content: space-between; align-items:center;
   }
-  .settle-mode-toggle{
-    display:flex; gap: 4px;
-  }
-  .settle-mode-btn{
-    cursor:pointer; padding: 3px 9px; border: 1px solid var(--rule);
-    font-size: 10px; letter-spacing: .5px; background: #fff; color: var(--ink-light);
-    font-family: 'JetBrains Mono', monospace; text-transform: uppercase;
-  }
-  .settle-mode-btn.on{ background: var(--ink); color: var(--paper); border-color: var(--ink); }
   .settle-note{
     font-size: 11px; color: var(--ink-light); font-style: italic; margin-bottom: 10px;
   }
@@ -203,6 +218,25 @@
     <div class="eyebrow">shared expense tally</div>
     <h1>SPLIT RECEIPT</h1>
   </header>
+
+  <div class="info-panel">
+    <div class="info-toggle open" id="info-toggle">
+      <h2>How to use this</h2>
+      <span class="chevron">▾</span>
+    </div>
+    <div class="info-body open" id="info-body">
+      <ol>
+        <li>Add everyone's names.</li>
+        <li>Log each expense — amount, who paid, who's splitting it.</li>
+        <li>Check the TALLY for what each person paid, owes, or gets back.</li>
+        <li>See "Who pays whom" for the exact payments to settle up.</li>
+      </ol>
+      <div class="warning-callout">
+        <strong>⚠ Don't refresh the page.</strong> Refreshing or closing the tab clears everything.
+        Finish in one sitting.
+      </div>
+    </div>
+  </div>
 
   <div class="grid">
     <div>
@@ -249,10 +283,6 @@
       <hr class="receipt-hr" id="settle-hr" style="display:none;">
       <div class="settle-title" id="settle-title" style="display:none;">
         <span>Who pays whom</span>
-        <div class="settle-mode-toggle">
-          <div class="settle-mode-btn on" data-mode="simplified" id="mode-simplified">Simplified</div>
-          <div class="settle-mode-btn" data-mode="itemized" id="mode-itemized">Itemized</div>
-        </div>
       </div>
       <div class="settle-note" id="settle-note" style="display:none;"></div>
       <div id="settle-breakdown"></div>
@@ -514,48 +544,14 @@
     return transactions;
   }
 
-  // Alternative view: track debts expense-by-expense (each participant owes
-  // that specific expense's payer their per-head share), then net out any
-  // back-and-forth between the same two people. More transactions than the
-  // simplified view, but each one traces back to real items.
-  function computeItemizedSettlements(){
-    const owesMap = {}; // key `${debtor}->${creditor}` = amount
-
-    expenses.forEach(e => {
-      const perHead = e.participants.length ? e.amount / e.participants.length : 0;
-      e.participants.forEach(p => {
-        if(p === e.payer) return;
-        const key = p + '->' + e.payer;
-        owesMap[key] = (owesMap[key] || 0) + perHead;
-      });
-    });
-
-    const transactions = [];
-    for(let i = 0; i < people.length; i++){
-      for(let j = i + 1; j < people.length; j++){
-        const a = people[i], b = people[j];
-        const aOwesB = owesMap[a + '->' + b] || 0;
-        const bOwesA = owesMap[b + '->' + a] || 0;
-        const diff = aOwesB - bOwesA;
-        if(diff > 0.005) transactions.push({ from: a, to: b, amount: diff });
-        else if(diff < -0.005) transactions.push({ from: b, to: a, amount: -diff });
-      }
-    }
-    // largest first, easier to scan
-    transactions.sort((x,y) => y.amount - x.amount);
-    return transactions;
-  }
-
-  let settleMode = 'simplified';
-
   function renderSettlements(){
     const settleHr = document.getElementById('settle-hr');
     const settleTitle = document.getElementById('settle-title');
     const settleNote = document.getElementById('settle-note');
     const settleEl = document.getElementById('settle-breakdown');
-    const transactions = settleMode === 'simplified' ? computeSettlements() : computeItemizedSettlements();
+    const transactions = computeSettlements();
 
-    if(computeSettlements().length === 0){
+    if(transactions.length === 0){
       settleHr.style.display = 'none';
       settleTitle.style.display = 'none';
       settleNote.style.display = 'none';
@@ -566,15 +562,9 @@
     settleHr.style.display = 'block';
     settleTitle.style.display = 'flex';
     settleNote.style.display = 'block';
-    settleNote.textContent = settleMode === 'simplified'
-      ? 'Fewest possible payments to zero everyone out.'
-      : 'Debts traced back to who paid for what, netted between each pair.';
+    settleNote.textContent = 'Fewest possible payments to zero everyone out.';
 
     settleEl.innerHTML = '';
-    if(transactions.length === 0){
-      settleEl.innerHTML = '<div class="empty-note">Everyone is settled.</div>';
-      return;
-    }
     transactions.forEach(t => {
       const row = document.createElement('div');
       row.className = 'settle-row';
@@ -588,17 +578,9 @@
     });
   }
 
-  document.getElementById('mode-simplified').addEventListener('click', () => {
-    settleMode = 'simplified';
-    document.getElementById('mode-simplified').classList.add('on');
-    document.getElementById('mode-itemized').classList.remove('on');
-    renderSettlements();
-  });
-  document.getElementById('mode-itemized').addEventListener('click', () => {
-    settleMode = 'itemized';
-    document.getElementById('mode-itemized').classList.add('on');
-    document.getElementById('mode-simplified').classList.remove('on');
-    renderSettlements();
+  document.getElementById('info-toggle').addEventListener('click', () => {
+    document.getElementById('info-toggle').classList.toggle('open');
+    document.getElementById('info-body').classList.toggle('open');
   });
 
   addPersonBtn.addEventListener('click', addPerson);
